@@ -18,6 +18,8 @@ button{min-height:44px;border:1px solid var(--line);border-radius:8px;background
 button:active{transform:translateY(1px)}button:disabled{opacity:.38;cursor:default}
 :focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 main{display:grid}
+#rec{position:sticky;top:0;z-index:5;background:var(--gold);color:#1c1114;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:10px max(16px,calc(50vw - 600px));box-shadow:0 2px 6px #0004}
+#rec b{display:block;font-size:17px;line-height:1.2}#rec span{display:block;font-size:14px;line-height:1.3;margin-top:2px}#rec output{font:700 44px/1 "Zilla Slab",Rockwell,Georgia,serif;flex:none}
 .table{background:var(--felt);color:var(--on);padding:12px 16px 16px}
 .head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px}
 .head p{font-size:14px;color:var(--soft);text-align:right}
@@ -54,6 +56,7 @@ label input[type=number],select{width:112px;height:44px;border:1px solid var(--l
 @media(min-width:680px){main{grid-template-columns:minmax(0,1fr) minmax(0,1fr);min-height:460px}.table,.pad{padding:20px max(20px,calc(50vw - 600px))}.table{padding-right:20px}.pad{padding-left:20px}.more{grid-template-columns:repeat(3,minmax(0,1fr));padding:28px max(20px,calc(50vw - 600px)) 48px}}
 @media(min-width:680px) and (max-width:900px){.more{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style></head><body>
+<div id="rec" role="status"><div><b id="rec-t"></b><span id="rec-p"></span></div><output id="rec-v"></output></div>
 <main>
 <section class="table">
  <div class="head"><h1>Contador de blackjack</h1><p id="left"></p></div>
@@ -64,7 +67,7 @@ label input[type=number],select{width:112px;height:44px;border:1px solid var(--l
  <div class="seg" id="seg" aria-label="Para quién es la carta"><button data-to="me">Para mí</button><button data-to="bro">Mi hermano</button><button data-to="out">Otra vista</button></div>
  <div class="keys" id="keys"></div>
  <div class="acts" id="acts"><button data-a="hit">Pedí</button><button data-a="stand">Me planté</button><button data-a="double">Doblé</button><button data-a="split">Dividí</button></div>
- <div class="bet"><span>Apuesta</span><button id="less" aria-label="Bajar apuesta">−</button><output id="bet"></output><button id="plus" aria-label="Subir apuesta">+</button><span id="bank"></span></div>
+ <div class="bet"><span id="bet-l">Yo apuesto</span><button id="less" aria-label="Bajar apuesta">−</button><output id="bet"></output><button id="plus" aria-label="Subir apuesta">+</button><span id="bank"></span></div>
  <div class="end" id="end" hidden><p class="big" id="res"></p><button class="go" id="next" style="width:100%">Siguiente mano</button>
   <div class="fix"><button data-f="1">Gané</button><button data-f="0">Empaté</button><button data-f="-1">Perdí</button></div></div>
  <div class="row"><button id="undo">Deshacer</button><button id="shuf">Barajamos</button></div>
@@ -180,9 +183,9 @@ function build(){
   else if(e.t==='stand'){note(e);m.done=true;adv()}
   else if(e.t==='double'){note(e);m.dbl=true;m.bet*=2}
   else if(e.t==='split'){note(e);h.split=true;h.me=[{c:[m.c[0]],bet:m.bet,done:false},{c:[m.c[1]],bet:m.bet,done:false}]}
-  else if(e.t==='bet'){s.bet=e.v;if(!h.me[0].c.length)m.bet=fit()}
+  else if(e.t==='bet'){s.bet=e.v;s.rec=e.auto?{v:e.v,g:e.g}:e.rec!==undefined?{v:e.rec,g:e.g}:null;if(!h.me[0].c.length)m.bet=fit()}
   else if(e.t==='shuffle'){s.seen.fill(0);for(const r of [...h.bro,...h.me.flatMap(x=>x.c)])s.seen[r]++}
-  else if(e.t==='end'){s.bank+=e.net;s.bro-=e.net;s.hist.push({me:h.me,bro:h.bro,net:e.net,good:h.good,acts:h.acts});s.h=blank(fit());if(rules.each)s.seen.fill(0)}
+  else if(e.t==='end'){s.bank+=e.net;s.bro-=e.net;s.hist.push({me:h.me,bro:h.bro,net:e.net,good:h.good,acts:h.acts});s.h=blank(fit());s.rec=null;if(rules.each)s.seen.fill(0)}
  }
  return s}
 let st=build();
@@ -213,21 +216,21 @@ function ask(slot,fn,args,cb){
   w.onmessage=e=>{clearTimeout(late);ok(e.data)};w.onerror=e=>{e.preventDefault();clearTimeout(late);here()};w.postMessage([fn,args])}catch{here()}}
 /* Ventaja estimada antes de repartir: efecto de cada carta que ya salió. Es inmediata; el cálculo exacto tarda segundos en un teléfono. */
 const EFF=[-.61,.38,.44,.55,.69,.46,.28,0,-.18,-.51];
-const guess=()=>{const q=52-st.seen.reduce((a,k)=>a+k,0);if(q<8)return null;
+const guess=(seen=st.seen)=>{const q=52-seen.reduce((a,k)=>a+k,0);if(q<8)return null;
  const base=.05+(rules.bj-1.5)*4.6-(rules.dbl?0:1.4)-(rules.spl?0:.3)-(rules.h17?.2:0)+(rules.peek?.1:0);
- return (base+st.seen.reduce((a,k,i)=>a+k*EFF[V(i)],0)*52/q)/100};
-const betFor=e=>{const u=e<.005?1:Math.min(5,1+Math.round(e*100)),half=Math.floor(lim()/2/rules.min); // deja saldo para doblar o dividir
- return Math.min(lim(),rules.min*Math.max(1,Math.min(u,half)))};
+ return (base+seen.reduce((a,k,i)=>a+k*EFF[V(i)],0)*52/q)/100};
+const betFor=(e,L=lim())=>{const u=e<.005?1:Math.min(5,1+Math.round(e*100)),half=Math.floor(L/2/rules.min); // deja saldo para doblar o dividir
+ return Math.min(L,rules.min*Math.max(1,Math.min(u,half)))};
 function push(e){manual=null;armed=false;ev.push(e);commit()}
 const isNew=()=>!st.h.me[0].c.length&&!st.h.bro.length;
 const dropAuto=()=>{while(ev.length&&ev[ev.length-1].auto)ev.pop()};
 function commit(){dropAuto();st=build(); // la apuesta sugerida queda puesta sola; la persona puede cambiarla
- if(isNew()&&lim()>0&&(!ev.length||ev[ev.length-1].t!=='bet')){ev.push({t:'bet',v:betFor(guess()||0),auto:1});st=build()}
+ if(isNew()&&lim()>0&&(!ev.length||ev[ev.length-1].t!=='bet')){const g=guess()||0;ev.push({t:'bet',v:betFor(g),g,auto:1});st=build()}
  save();calc();draw()}
 function calc(){adv=null;const h=st.h,m=h.me[h.act];
  W.a?.terminate?.();W.aid=(W.aid|0)+1;W.e?.terminate?.();W.eid=(W.eid|0)+1;
  if(!h.me[0].c.length&&!h.bro.length){edge=guess();if(edge!==null&&lim()>0)ask('e','round',[comp(),rules],x=>{ // el valor exacto llega después y afina la sugerencia
-  if(x===null)return;edge=x;const l=ev[ev.length-1];if(l&&l.auto){l.v=betFor(x);st=build();save()}draw()})}
+  if(x===null)return;edge=x;const l=ev[ev.length-1];if(l&&l.t==='bet'){if(l.auto)l.v=betFor(x);else l.rec=betFor(x);l.g=x;st=build();save()}draw()})}
  if(h.bro.length===1&&m.c.length>1&&!m.done&&!m.dbl)
   ask('a','advise',[comp(),m.c.map(V),V(h.bro[0]),{...rules,dbl:rules.dbl&&can(1),spl:rules.spl&&can(1),das:can(2)},h.split,V(m.c[0])===V(m.c[1])],x=>{x.best=Object.keys(x.ev).reduce((a,b)=>x.ev[b]>x.ev[a]?b:a);adv=x;draw()})}
 const card=r=>`<div class="card${r%2?' f':''}">${RK[r]}</div>`;
@@ -238,8 +241,8 @@ function advice(){const h=st.h,m=h.me[h.act],res=result();
   if(st.bank<=0)return box('Te quedaste sin pesos',['Para jugar otra, toca Empezar partida nueva abajo.']);
   if(st.bro<=0)return box('Dejaste a la banca sin pesos',['Ganaste la partida. Para jugar otra, toca Empezar partida nueva abajo.']);
   if(edge===null)return box('Barajen el mazo',[`Quedan ${left} cartas y no alcanzan para otra mano.`]);
-  const pct=(edge>0?'+':edge<0?'−':'')+num(Math.round(Math.abs(edge)*1000)/10)+' %',M=rules.min;
-  return box(`Apuesta $${num(betFor(edge))}`,[(edge>=.005?'Sube: el mazo te favorece':edge<=-.005?'Ve a la mínima: el mazo favorece a la banca':'Ve a la mínima: está casi parejo')+` (${pct}).`+(left<15?' Quedan pocas cartas, quizá toque barajar.':''),`Cuándo subir, según tu ventaja: $${num(M)} con menos de 0,5 %, $${num(M*2)} desde 0,5 %, $${num(M*3)} desde 1,5 %, $${num(M*4)} desde 2,5 %, $${num(M*5)} desde 3,5 %.`])}
+  const M=rules.min;
+  return box('Marca tu primera carta',[(left<15?'Quedan pocas cartas, quizá toque barajar. ':'')+`El motor sube la apuesta según tu ventaja: $${num(M)} con menos de 0,5 %, $${num(M*2)} desde 0,5 %, $${num(M*3)} desde 1,5 %, $${num(M*4)} desde 2,5 %, $${num(M*5)} desde 3,5 %.`])}
  if(res!==null)return box(res>0?'Ganaste':res<0?'Perdiste':'Empate',['Si tu hermano enseñó más cartas, márcalas antes de seguir.']);
  if(!over(h)){
   if(!h.bro.length)return box('Carta de tu hermano',['Marca la que tiene a la vista.']);
@@ -252,7 +255,17 @@ function advice(){const h=st.h,m=h.me[h.act],res=result();
  if(!h.bro.length)return box('Cartas de tu hermano',['Marca las que enseña.']);
  const d=local.dist(comp(),h.bro.map(V),rules);
  return box('Turno de tu hermano',[`Se pasa el ${pc(d[5])} de las veces. Marca cada carta que saque, también la tapada.`])}
-function draw(){const h=st.h,m=h.me[h.act],to=manual||auto(),left=52-st.seen.reduce((a,b)=>a+b,0),fresh=!h.me[0].c.length&&!h.bro.length;
+/* Recuadro fijo: la recomendación con la que empezó la mano y, al terminar, la de la próxima. */
+function drawRec(){const res=result();let k=st.rec,t='El motor recomienda apostar';
+ if(res!==null){t='Próxima mano: el motor recomienda apostar';const L=Math.max(0,Math.min(st.bank+res,st.bro-res)),g=guess(rules.each?Array(13).fill(0):st.seen);
+  k=L<=0?{stop:res>0?'La banca se queda sin pesos.':'Te quedas sin pesos.'}:g===null?{stop:'Barajen antes de seguir.'}:{v:betFor(g,L),g}}
+ else if(isNew()){if(lim()<=0)k={stop:'La partida terminó.'};else if(guess()===null)k={stop:'Barajen antes de seguir.'}}
+ else t='En esta mano, el motor recomendó apostar';
+ const pct=k&&k.g!==undefined?(k.g>0?'+':k.g<0?'−':'')+num(Math.round(Math.abs(k.g)*1000)/10)+' %':'';
+ $('rec-t').textContent=t;$('rec-v').textContent=k&&!k.stop?'$'+num(k.v):'–';
+ $('rec-p').textContent=!k?'Lo verás al empezar la próxima mano.':k.stop?k.stop:!pct?'':k.g>=.005?`El mazo te favorece (${pct}).`:k.g<=-.005?`El mazo favorece a la banca (${pct}). Ve a la mínima.`:`Está casi parejo (${pct}). Ve a la mínima.`;
+ $('bet-l').textContent=isNew()?'Yo apuesto':'Yo aposté'}
+function draw(){drawRec();const h=st.h,m=h.me[h.act],to=manual||auto(),left=52-st.seen.reduce((a,b)=>a+b,0),fresh=!h.me[0].c.length&&!h.bro.length;
  $('left').textContent=`Quedan ${left} cartas`;
  const slot='<div class="card no"></div>';
  $('tbl').innerHTML=`<div class="who"><span>Hermano<b>${tot(h.bro)}</b></span><div class="cards">${h.bro.map(card).join('')||slot}${h.bro.length===1?'<div class="card back"></div>':''}</div></div>`+
@@ -280,7 +293,7 @@ function act(a){const b=$('acts').querySelector(`[data-a=${a}]`);if(b.disabled)r
  if(a==='hit'){armed=true;manual='me';draw();return}
  push({t:a,...(adv?{adv:adv.best,did:a}:{})})}
 function end(net){push({t:'end',net:cap(net)})}
-function setBet(v){v=Math.min(lim(),Math.max(rules.min,v));const l=ev[ev.length-1];if(l?.t==='bet')ev.pop();ev.push({t:'bet',v});st=build();save();draw()}
+function setBet(v){v=Math.min(lim(),Math.max(rules.min,v));const l=ev[ev.length-1];const k=st.rec;if(l?.t==='bet')ev.pop();ev.push({t:'bet',v,...(k?{rec:k.v,g:k.g}:{})});st=build();save();draw()}
 $('keys').onclick=e=>{const b=e.target.closest('button');if(b)tap(+b.dataset.r)};
 $('seg').onclick=e=>{const b=e.target.closest('button');if(b){manual=b.dataset.to;armed=false;draw()}};
 $('acts').onclick=e=>{const b=e.target.closest('button');if(b)act(b.dataset.a)};
